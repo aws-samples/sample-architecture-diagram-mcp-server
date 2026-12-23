@@ -51,6 +51,150 @@ function Bullets({ items, lang }: Any) {
   );
 }
 
+
+// ── Rich section blocks (stats, callout, table, images, timeline, progress) ──
+// Plain components with ld-doc-* classes (tabStyle.ts), so they render the same
+// in the single-file build without a Tailwind content scan. Text cells accept
+// the same inline markdown as bodies and bullets.
+const TONES = ['info', 'success', 'warn', 'danger', 'neutral', 'accent'];
+const toneCls = (t: Any, fallback = 'neutral') => `t-${TONES.includes(t) ? t : fallback}`;
+const txt = (v: Any, lang: Any) => (typeof v === 'number' ? String(v) : tr(v, lang));
+
+function Paragraphs({ text, lang }: Any) {
+  const value = tr(text, lang);
+  if (!value) return null;
+  return <>{String(value).split(/\n\s*\n/).map((para: string, i: number) => <p key={i}>{cardKit.mdInline(para)}</p>)}</>;
+}
+
+function Stats({ items, lang }: Any) {
+  if (!items?.length) return null;
+  return (
+    <div className="ld-doc-stats">
+      {items.map((s: Any, i: number) => (
+        <div key={i} className={`ld-doc-stat ${toneCls(s.tone, 'accent')}`}>
+          <div className="ld-doc-stat-v">{txt(s.value, lang)}</div>
+          <div className="ld-doc-stat-l">{cardKit.mdInline(tr(s.label, lang))}</div>
+          {s.sub && <div className="ld-doc-stat-s">{cardKit.mdInline(tr(s.sub, lang))}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Callout({ c, lang }: Any) {
+  if (!c) return null;
+  return (
+    <div className={`ld-doc-callout ${toneCls(c.tone, 'info')}`} role="note">
+      {c.title && <b>{tr(c.title, lang)}</b>}
+      <span>{cardKit.mdInline(tr(c.text, lang))}</span>
+    </div>
+  );
+}
+
+function Cell({ v, lang }: Any) {
+  if (v && typeof v === 'object' && !Array.isArray(v) && 'text' in v) {
+    const inner = <>{v.glyph ? <span className="ld-doc-glyph">{v.glyph} </span> : null}{cardKit.mdInline(txt(v.text, lang))}</>;
+    const cls = [v.mono ? 'mono' : '', v.bold ? 'bold' : ''].join(' ').trim();
+    return v.tone ? <span className={`ld-doc-pill ${toneCls(v.tone)} ${cls}`}>{inner}</span> : <span className={cls}>{inner}</span>;
+  }
+  return <>{cardKit.mdInline(txt(v, lang))}</>;
+}
+
+const plain = (v: Any, lang: Any): string => (v && typeof v === 'object' && !Array.isArray(v) && 'text' in v ? txt(v.text, lang) : txt(v, lang)) || '';
+
+function Table({ t, lang }: Any) {
+  const [q, setQ] = useState('');
+  if (!t?.columns?.length) return null;
+  const cols = t.columns.map((c: Any) => (c && typeof c === 'object' && 'label' in c ? c : { label: c }));
+  const rows: Any[][] = t.rows || [];
+  const showFilter = t.filter ?? rows.length > 15;
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? rows.filter(r => r.some(c => plain(c, lang).toLowerCase().includes(needle))) : rows;
+  return (
+    <div className="ld-doc-table-wrap">
+      {showFilter && (
+        <div className="ld-doc-filter">
+          <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={lang === 'pt' ? 'Filtrar linhas…' : 'Filter rows…'} aria-label="filter" />
+          <span>{shown.length}/{rows.length}</span>
+        </div>
+      )}
+      <div className="ld-doc-table-scroll">
+        <table className={`ld-doc-table${t.striped === false ? '' : ' striped'}${t.compact ? ' compact' : ''}`}>
+          <thead><tr>{cols.map((c: Any, i: number) => <th key={i} style={{ textAlign: c.align, width: c.width, whiteSpace: c.nowrap ? 'nowrap' : undefined }}>{tr(c.label, lang)}</th>)}</tr></thead>
+          <tbody>
+            {shown.map((r, ri) => (
+              <tr key={ri}>{cols.map((c: Any, ci: number) => <td key={ci} style={{ textAlign: c.align, whiteSpace: c.nowrap ? 'nowrap' : undefined }}><Cell v={r[ci] ?? ''} lang={lang} /></td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {t.caption && <div className="ld-doc-caption">{cardKit.mdInline(tr(t.caption, lang))}</div>}
+    </div>
+  );
+}
+
+function Images({ items, lang }: Any) {
+  const [open, setOpen] = useState<Any>(null);
+  if (!items?.length) return null;
+  return (
+    <>
+      <div className={`ld-doc-imgs${items.length > 1 ? ' multi' : ''}`}>
+        {items.map((im: Any, i: number) => (
+          <figure key={i} className="ld-doc-fig" style={im.width ? { maxWidth: im.width } : undefined}>
+            <button type="button" onClick={() => setOpen(im)} aria-label={tr(im.alt, lang) || tr(im.caption, lang) || 'image'}>
+              <img src={im.src} alt={tr(im.alt, lang) || ''} loading="lazy" />
+            </button>
+            {im.caption && <figcaption>{cardKit.mdInline(tr(im.caption, lang))}</figcaption>}
+          </figure>
+        ))}
+      </div>
+      {open && (
+        <div className="ld-doc-lightbox" role="dialog" onClick={() => setOpen(null)} onKeyDown={e => e.key === 'Escape' && setOpen(null)} tabIndex={-1}>
+          <img src={open.src} alt={tr(open.alt, lang) || ''} />
+          {open.caption && <div>{cardKit.mdInline(tr(open.caption, lang))}</div>}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Timeline({ items, lang }: Any) {
+  if (!items?.length) return null;
+  return (
+    <ol className="ld-doc-tl">
+      {items.map((it: Any, i: number) => (
+        <li key={i} className={toneCls(it.tone, 'neutral')}>
+          <i />
+          <div>
+            <span className="ld-doc-tl-d">{tr(it.date, lang)}</span>
+            <b>{cardKit.mdInline(tr(it.title, lang))}</b>
+            {it.text && <p>{cardKit.mdInline(tr(it.text, lang))}</p>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Progress({ items, lang }: Any) {
+  if (!items?.length) return null;
+  return (
+    <div className="ld-doc-prog">
+      {items.map((it: Any, i: number) => {
+        const max = it.max || 100;
+        const pct = Math.max(0, Math.min(100, (it.value / max) * 100));
+        return (
+          <div key={i} className={`ld-doc-prog-row ${toneCls(it.tone, pct >= 100 ? 'success' : 'accent')}`}>
+            <span className="ld-doc-prog-l">{cardKit.mdInline(tr(it.label, lang))}</span>
+            <span className="ld-doc-prog-bar"><i style={{ width: `${pct}%` }} /></span>
+            <span className="ld-doc-prog-v">{it.max ? `${it.value}/${it.max}` : `${Math.round(pct)}%`}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // A doc tab reads as a document, not as a text dump: a masthead (accent rule +
 // headline + lede) over one numbered card per section. The number is derived from
 // the order — a decision register is referred to by number in review — and a
@@ -91,7 +235,7 @@ function DocPanel({ tab, lang }: Any) {
         )}
         <div className="ld-doc-grid">
           {sections.map((s: Any, i: number) => (
-            <section key={i} className={`ld-doc-sec${s.code ? ' has-code' : ''}`}>
+            <section key={i} className={`ld-doc-sec${s.code ? ' has-code' : ''}${(s.wide ?? Boolean(s.table || s.images?.length || s.timeline?.length)) ? ' wide' : ''}`}>
               {(s.title || s.badge) && (
                 <div className="ld-doc-sec-hd">
                   <span className="ld-doc-num">{i + 1}</span>
@@ -99,8 +243,14 @@ function DocPanel({ tab, lang }: Any) {
                   {s.badge && <span className="ld-doc-badge">{tr(s.badge, lang)}</span>}
                 </div>
               )}
-              {s.body && <p>{cardKit.mdInline(tr(s.body, lang))}</p>}
+              <Paragraphs text={s.body} lang={lang} />
+              <Stats items={s.stats} lang={lang} />
+              <Callout c={s.callout} lang={lang} />
               <Bullets items={s.bullets} lang={lang} />
+              <Progress items={s.progress} lang={lang} />
+              <Table t={s.table} lang={lang} />
+              <Timeline items={s.timeline} lang={lang} />
+              <Images items={s.images} lang={lang} />
               {s.code && (
                 <div className="ld-doc-code">
                   {s.codeLabel && <span className="ld-doc-code-lbl">{tr(s.codeLabel, lang)}</span>}

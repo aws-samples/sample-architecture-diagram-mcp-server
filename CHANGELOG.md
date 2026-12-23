@@ -2,6 +2,23 @@
 
 All notable changes to the AWS Architecture Diagram MCP server are documented here.
 
+## [Unreleased]
+
+- **Rich doc-tab blocks.** A `kind: 'doc'` section can now carry, besides
+  `body` / `bullets` / `code`: `stats[]` (KPI tiles), `callout` (toned note),
+  `table` (columns with align/width/nowrap, cells as text, number or
+  `{ text, tone, glyph, mono, bold }` pills; `caption`, `striped`, `compact`, and
+  a search filter on by default above 15 rows), `images[]` (figures with caption
+  and a click-to-zoom lightbox), `timeline[]`, and `progress[]` bars. Tones:
+  `info`, `success`, `warn`, `danger`, `neutral`, `accent`. Sections holding a
+  table, images or a timeline span the full width (`wide` overrides). A blank
+  line in `body` now starts a new paragraph.
+- **Self-contained images.** `render_from_spec` / `generate_html_diagram` read
+  every local doc image through the Workspace (same sandbox as other reads) and
+  inline it as a data URI, so the HTML stays one file; data URIs pass through,
+  http(s) URLs are kept with a warning. Caps: 12 MB per image, 60 MB per
+  document. The written `<name>.spec.json` keeps the authored paths.
+
 ## [2.5.0] — 2026-11-21
 
 - **`diagram-core` 1.8.0: a hexagonal core.** `packages/diagram-core/src` is laid

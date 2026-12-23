@@ -697,6 +697,77 @@ var sequenceSchema = z4.object({
   autoplay: z4.boolean().optional().describe("Start playing as soon as the tab opens. Default false."),
   stepMs: z4.number().int().optional().describe("Default ms per step when playing (default 1300; the slider still adjusts).")
 });
+var docTone = z4.enum(["info", "success", "warn", "danger", "neutral", "accent"]);
+var docCellSchema = z4.union([
+  langText2,
+  z4.number(),
+  z4.object({
+    text: z4.union([langText2, z4.number()]).describe("Cell text (inline markdown: **bold**, `code`, _em_)."),
+    tone: docTone.optional().describe("Colours the cell as a status pill (success = OK, warn = pending, danger = failed/blocked)."),
+    glyph: z4.string().max(3).optional().describe("Single-char marker before the text, e.g. '✓', '✕', '△'."),
+    mono: z4.boolean().optional().describe("Monospace text (ids, versions, paths)."),
+    bold: z4.boolean().optional()
+  })
+]);
+var docTableSchema = z4.object({
+  columns: z4.array(z4.union([
+    langText2,
+    z4.object({
+      label: langText2,
+      align: z4.enum(["left", "center", "right"]).optional(),
+      width: z4.string().optional().describe("CSS width of the column, e.g. '120px' or '30%'."),
+      nowrap: z4.boolean().optional().describe("Keep the column on one line (dates, ids).")
+    })
+  ])).min(1).max(20).describe("Header cells: a label, or { label, align?, width?, nowrap? }."),
+  rows: z4.array(z4.array(docCellSchema)).max(2e3).describe("Body rows; each row is an array of cells aligned to `columns`."),
+  caption: langText2.optional().describe("Small caption under the table."),
+  striped: z4.boolean().optional().describe("Zebra rows (default true)."),
+  compact: z4.boolean().optional().describe("Denser rows for long registers."),
+  filter: z4.boolean().optional().describe("Show a search box that filters the rows (default: on when there are more than 15 rows).")
+});
+var docImageSchema = z4.object({
+  src: z4.string().min(1).describe("Image source. A local path (relative to the output/spec folder, or absolute) is read and EMBEDDED as a data URI so the HTML stays self-contained; a data:image/… URI is kept; an https URL is kept as a link (not embedded, needs network). png, jpg, gif, webp or svg."),
+  alt: langText2.optional(),
+  caption: langText2.optional().describe("Caption under the image."),
+  width: z4.string().optional().describe("CSS max width of the image, e.g. '640px' or '50%'. Default: the section width.")
+});
+var docStatSchema = z4.object({
+  label: langText2.describe("What the number is (e.g. 'Atividades concluídas')."),
+  value: z4.union([langText2, z4.number()]).describe("The figure (e.g. '17/45', '37 %', '937k')."),
+  sub: langText2.optional().describe("Small line under the value (e.g. 'até 23/12')."),
+  tone: docTone.optional()
+});
+var docTimelineItemSchema = z4.object({
+  date: langText2.describe("Date or period label (e.g. '21–22/01')."),
+  title: langText2,
+  text: langText2.optional(),
+  tone: docTone.optional().describe("success = done, accent = current, neutral = planned, danger = blocked.")
+});
+var docProgressSchema = z4.object({
+  label: langText2,
+  value: z4.number().min(0).describe("Current amount (e.g. 17)."),
+  max: z4.number().positive().optional().describe("Total (default 100, i.e. value is a percentage)."),
+  tone: docTone.optional()
+});
+var docSectionSchema = z4.object({
+  title: langText2.optional(),
+  badge: langText2.optional().describe("Short status chip next to the section title (e.g. 'Aprovada', 'Trade-off', 'Requer revisão')."),
+  body: langText2.optional().describe("Paragraphs (blank line = new paragraph; inline markdown)."),
+  bullets: z4.array(bulletSchema).optional(),
+  code: langText2.optional(),
+  codeLabel: langText2.optional(),
+  stats: z4.array(docStatSchema).max(12).optional().describe("KPI cards in a row (value large, label and sub small)."),
+  callout: z4.object({
+    tone: docTone.optional().describe("info (default), success, warn, danger, neutral, accent."),
+    title: langText2.optional(),
+    text: langText2
+  }).optional().describe("Highlighted note box (decision, risk, pending item)."),
+  table: docTableSchema.optional().describe("A data table (test results, inventory, schedule, register). Sections with a table span the full width."),
+  images: z4.array(docImageSchema).max(40).optional().describe("Screenshots, figures or evidence; local files are embedded. Click opens the image full screen."),
+  timeline: z4.array(docTimelineItemSchema).max(60).optional().describe("Vertical timeline of dated milestones."),
+  progress: z4.array(docProgressSchema).max(30).optional().describe("Labelled progress bars (e.g. activities done per workstream)."),
+  wide: z4.boolean().optional().describe("Span the full width of the document (default: true when the section has a table, images or a timeline).")
+});
 var tabSchema = z4.object({
   id: z4.string().describe("Tab id (also the URL hash slug unless `slug` is set)."),
   label: langText2.optional().describe("Tab button text. Defaults to a bilingual built-in per kind ('Architecture'/'Arquitetura', 'Sequence'/'Sequência')."),
@@ -707,14 +778,7 @@ var tabSchema = z4.object({
   subtitle: langText2.optional(),
   sequence: sequenceSchema.optional().describe("Required when kind='sequence'."),
   diagram: z4.object({ kind: z4.string() }).passthrough().optional().describe("Required when kind='typed': a typed diagram document — { kind, title?, … } with kind one of er, gantt, swimlane, tree, timeline, kanban, journey, quadrant, venn, layers, fishbone, wardley, flywheel, class, workflow. Each kind's fields follow its spec in @aws-sample-live-diagram/core (packages/diagram-core/src/domain/typed/<kind>.ts); the body is validated before rendering."),
-  sections: z4.array(z4.object({
-    title: langText2.optional(),
-    badge: langText2.optional().describe("Short status chip next to the section title (e.g. 'Aprovada', 'Trade-off', 'Requer revisão')."),
-    body: langText2.optional(),
-    bullets: z4.array(bulletSchema).optional(),
-    code: langText2.optional(),
-    codeLabel: langText2.optional()
-  })).optional().describe("Content when kind='doc' — rendered as a document: a masthead plus one numbered card per section (title + optional badge + body + bullets + code).")
+  sections: z4.array(docSectionSchema).optional().describe("Content when kind='doc' — rendered as a document: a masthead plus one numbered card per section (title + optional badge + body + bullets + code, and the richer blocks: stats, callout, table, images, timeline, progress).")
 });
 var captionSchema = z4.union([
   langText2.describe("Shorthand: just the description paragraph."),
@@ -2083,16 +2147,85 @@ function createDomain(ports) {
 }
 __name(createDomain, "createDomain");
 
+// server/application/use-cases/doc-assets.ts
+var MIME = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml"
+};
+var DOC_IMAGE_MAX_BYTES = 12 * 1024 * 1024;
+var DOC_IMAGES_TOTAL_MAX_BYTES = 60 * 1024 * 1024;
+var isRecord = /* @__PURE__ */ __name((v) => typeof v === "object" && v !== null && !Array.isArray(v), "isRecord");
+function toBase64(bytes) {
+  let bin = "";
+  const CHUNK = 32768;
+  for (let i = 0; i < bytes.length; i += CHUNK) bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  return btoa(bin);
+}
+__name(toBase64, "toBase64");
+function embedDocImages(spec, ws, baseDir) {
+  const warnings = [];
+  if (!isRecord(spec) || !Array.isArray(spec.tabs)) return { spec, embedded: 0, bytes: 0, warnings };
+  let embedded = 0;
+  let bytes = 0;
+  const cache = /* @__PURE__ */ new Map();
+  const tabs = spec.tabs.map((tab, ti) => {
+    if (!isRecord(tab) || !Array.isArray(tab.sections)) return tab;
+    const sections = tab.sections.map((sec, si) => {
+      if (!isRecord(sec) || !Array.isArray(sec.images)) return sec;
+      const images = sec.images.map((img, ii) => {
+        if (!isRecord(img) || typeof img.src !== "string") return img;
+        const src = img.src.trim();
+        const where = `tabs[${ti}].sections[${si}].images[${ii}]`;
+        if (/^data:image\//i.test(src)) return img;
+        if (/^https?:\/\//i.test(src)) {
+          warnings.push(`${where}: ${src} is a remote URL and is NOT embedded (the HTML needs network to show it); use a local file to embed it.`);
+          return img;
+        }
+        const ext = (src.split("?")[0].split(".").pop() || "").toLowerCase();
+        const mime = MIME[ext];
+        if (!mime) throw new Error(`${where}: unsupported image type '.${ext}' (${src}); use png, jpg, gif, webp or svg.`);
+        const abs = ws.resolve(src, baseDir);
+        let uri = cache.get(abs);
+        if (!uri) {
+          if (!ws.isFile(abs)) throw new Error(`${where}: image not found: ${abs}`);
+          const size = ws.size(abs);
+          if (size > DOC_IMAGE_MAX_BYTES) throw new Error(`${where}: ${abs} is ${(size / 1048576).toFixed(1)} MB; the limit per embedded image is ${DOC_IMAGE_MAX_BYTES / 1048576} MB (resize or compress it).`);
+          bytes += size;
+          if (bytes > DOC_IMAGES_TOTAL_MAX_BYTES) throw new Error(`embedded doc images exceed ${DOC_IMAGES_TOTAL_MAX_BYTES / 1048576} MB in total; compress them or split the document.`);
+          uri = `data:${mime};base64,${toBase64(ws.readBytes(abs))}`;
+          cache.set(abs, uri);
+          embedded++;
+        }
+        return { ...img, src: uri };
+      });
+      return { ...sec, images };
+    });
+    return { ...tab, sections };
+  });
+  return embedded ? { spec: { ...spec, tabs }, embedded, bytes, warnings } : { spec, embedded, bytes, warnings };
+}
+__name(embedDocImages, "embedDocImages");
+
 // server/application/use-cases/render-spec.ts
 function createSpecRendering(deps) {
   const { domain, workspace: ws } = deps;
   async function renderSpec(spec, { autoBuild = true, ...options } = {}) {
-    const prepared = domain.spec.prepareSpec(spec, options);
+    const assets = embedDocImages(spec, ws, options.baseDir);
+    const prepared = domain.spec.prepareSpec(assets.spec, options);
     const custom = prepared.resolved?.custom ?? [];
     if (prepared.resolved && custom.length && autoBuild) {
       await deps.bundles.build({ outPath: domain.layouts.bundlePath(custom), registrationModule: registrationModule(custom), force: false });
     }
-    return domain.spec.finishSpec(prepared, prepared.resolved ? domain.layouts.basePageFor(prepared.resolved) : null);
+    const r = domain.spec.finishSpec(prepared, prepared.resolved ? domain.layouts.basePageFor(prepared.resolved) : null);
+    if (assets.embedded === 0 && !assets.warnings.length) return r;
+    const warnings = [...r.warnings, ...assets.warnings];
+    if (assets.embedded) warnings.push(`Embedded ${assets.embedded} doc image(s) (${(assets.bytes / 1048576).toFixed(1)} MB) into the HTML.`);
+    const authored = domain.spec.prepareSpec(spec, options).data;
+    return { ...r, warnings, spec: authored };
   }
   __name(renderSpec, "renderSpec");
   function writeSidecar(files, outputPath, r, title, subtitle, direction, jsonPath) {
