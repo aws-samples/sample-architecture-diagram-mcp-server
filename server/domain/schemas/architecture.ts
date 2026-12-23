@@ -177,6 +177,84 @@ export const sequenceSchema = z.object({
 });
 
 // ── Tabs ──
+// ── Rich blocks of a doc-tab section ──
+// A doc tab carries a whole written report next to the diagram (environment,
+// test results, schedule, evidence), so a section can hold more than prose:
+// KPI cards, a callout, a data table, images, a timeline and progress bars.
+// Images given as a local path are read and embedded as data URIs at render
+// time, so the HTML stays ONE self-contained file.
+const docTone = z.enum(["info", "success", "warn", "danger", "neutral", "accent"]);
+const docCellSchema = z.union([
+  langText,
+  z.number(),
+  z.object({
+    text: z.union([langText, z.number()]).describe("Cell text (inline markdown: **bold**, `code`, _em_)."),
+    tone: docTone.optional().describe("Colours the cell as a status pill (success = OK, warn = pending, danger = failed/blocked)."),
+    glyph: z.string().max(3).optional().describe("Single-char marker before the text, e.g. '✓', '✕', '△'."),
+    mono: z.boolean().optional().describe("Monospace text (ids, versions, paths)."),
+    bold: z.boolean().optional(),
+  }),
+]);
+export const docTableSchema = z.object({
+  columns: z.array(z.union([
+    langText,
+    z.object({
+      label: langText,
+      align: z.enum(["left", "center", "right"]).optional(),
+      width: z.string().optional().describe("CSS width of the column, e.g. '120px' or '30%'."),
+      nowrap: z.boolean().optional().describe("Keep the column on one line (dates, ids)."),
+    }),
+  ])).min(1).max(20).describe("Header cells: a label, or { label, align?, width?, nowrap? }."),
+  rows: z.array(z.array(docCellSchema)).max(2000).describe("Body rows; each row is an array of cells aligned to `columns`."),
+  caption: langText.optional().describe("Small caption under the table."),
+  striped: z.boolean().optional().describe("Zebra rows (default true)."),
+  compact: z.boolean().optional().describe("Denser rows for long registers."),
+  filter: z.boolean().optional().describe("Show a search box that filters the rows (default: on when there are more than 15 rows)."),
+});
+export const docImageSchema = z.object({
+  src: z.string().min(1).describe("Image source. A local path (relative to the output/spec folder, or absolute) is read and EMBEDDED as a data URI so the HTML stays self-contained; a data:image/… URI is kept; an https URL is kept as a link (not embedded, needs network). png, jpg, gif, webp or svg."),
+  alt: langText.optional(),
+  caption: langText.optional().describe("Caption under the image."),
+  width: z.string().optional().describe("CSS max width of the image, e.g. '640px' or '50%'. Default: the section width."),
+});
+export const docStatSchema = z.object({
+  label: langText.describe("What the number is (e.g. 'Atividades concluídas')."),
+  value: z.union([langText, z.number()]).describe("The figure (e.g. '17/45', '37 %', '937k')."),
+  sub: langText.optional().describe("Small line under the value (e.g. 'até 23/12')."),
+  tone: docTone.optional(),
+});
+export const docTimelineItemSchema = z.object({
+  date: langText.describe("Date or period label (e.g. '21–22/01')."),
+  title: langText,
+  text: langText.optional(),
+  tone: docTone.optional().describe("success = done, accent = current, neutral = planned, danger = blocked."),
+});
+export const docProgressSchema = z.object({
+  label: langText,
+  value: z.number().min(0).describe("Current amount (e.g. 17)."),
+  max: z.number().positive().optional().describe("Total (default 100, i.e. value is a percentage)."),
+  tone: docTone.optional(),
+});
+export const docSectionSchema = z.object({
+  title: langText.optional(),
+  badge: langText.optional().describe("Short status chip next to the section title (e.g. 'Aprovada', 'Trade-off', 'Requer revisão')."),
+  body: langText.optional().describe("Paragraphs (blank line = new paragraph; inline markdown)."),
+  bullets: z.array(bulletSchema).optional(),
+  code: langText.optional(),
+  codeLabel: langText.optional(),
+  stats: z.array(docStatSchema).max(12).optional().describe("KPI cards in a row (value large, label and sub small)."),
+  callout: z.object({
+    tone: docTone.optional().describe("info (default), success, warn, danger, neutral, accent."),
+    title: langText.optional(),
+    text: langText,
+  }).optional().describe("Highlighted note box (decision, risk, pending item)."),
+  table: docTableSchema.optional().describe("A data table (test results, inventory, schedule, register). Sections with a table span the full width."),
+  images: z.array(docImageSchema).max(40).optional().describe("Screenshots, figures or evidence; local files are embedded. Click opens the image full screen."),
+  timeline: z.array(docTimelineItemSchema).max(60).optional().describe("Vertical timeline of dated milestones."),
+  progress: z.array(docProgressSchema).max(30).optional().describe("Labelled progress bars (e.g. activities done per workstream)."),
+  wide: z.boolean().optional().describe("Span the full width of the document (default: true when the section has a table, images or a timeline)."),
+});
+
 // Multi-view template: the generated HTML gets a tab rail (same chrome idea as
 // the cost-calculator app) so ONE self-contained file can carry the architecture,
 // its UML sequence and prose sections instead of shipping three files.
@@ -190,14 +268,7 @@ export const tabSchema = z.object({
   subtitle: langText.optional(),
   sequence: sequenceSchema.optional().describe("Required when kind='sequence'."),
   diagram: z.object({ kind: z.string() }).passthrough().optional().describe("Required when kind='typed': a typed diagram document — { kind, title?, … } with kind one of er, gantt, swimlane, tree, timeline, kanban, journey, quadrant, venn, layers, fishbone, wardley, flywheel, class, workflow. Each kind's fields follow its spec in @aws-sample-live-diagram/core (packages/diagram-core/src/domain/typed/<kind>.ts); the body is validated before rendering."),
-  sections: z.array(z.object({
-    title: langText.optional(),
-    badge: langText.optional().describe("Short status chip next to the section title (e.g. 'Aprovada', 'Trade-off', 'Requer revisão')."),
-    body: langText.optional(),
-    bullets: z.array(bulletSchema).optional(),
-    code: langText.optional(),
-    codeLabel: langText.optional(),
-  })).optional().describe("Content when kind='doc' — rendered as a document: a masthead plus one numbered card per section (title + optional badge + body + bullets + code)."),
+  sections: z.array(docSectionSchema).optional().describe("Content when kind='doc' — rendered as a document: a masthead plus one numbered card per section (title + optional badge + body + bullets + code, and the richer blocks: stats, callout, table, images, timeline, progress)."),
 });
 
 // Optional header band above the canvas. A diagram opened cold (an email
@@ -210,6 +281,7 @@ export const captionSchema = z.union([
     title: langText.optional().describe("Headline shown above the description (e.g. 'Portal do Cidadão — target architecture')."),
     text: langText.optional().describe("One paragraph saying what this diagram shows and for whom."),
     meta: z.array(langText).optional().describe("Small dot-separated facts under the text: version, date, environment, author, ticket."),
+    placement: z.enum(["band", "sidebar"]).optional().describe("Tabbed documents only. 'band' (default): header band above the tab rail. 'sidebar': app-style shell — title and eyebrow become the sidebar brand, text and meta a summary card at the bottom of the sidebar, and each page repeats the eyebrow above its own title."),
   }),
 ]);
 

@@ -161,6 +161,23 @@ the spec's messages, so fix it and render again.
 - A `workflow` tab is the same document `generate_workflow_diagram` takes
   (nodes, edges, steps); node icons resolve from `service`.
 
+## Rich doc tabs (reports in the same file)
+
+A `kind: 'doc'` tab's `sections[]` take, per section: `title`, `body` (blank line =
+new paragraph), `bullets`, `code`, plus `stats[] {label, value, sub?, tone?}`,
+`callout {tone, title?, text}`, `table {columns, rows, caption?, striped?,
+compact?, filter?}`, `images[] {src, alt?, caption?, width?}`, `timeline[]
+{date, title, text?, tone?}`, `progress[] {label, value, max?, tone?}` and
+`wide`. Tones: `info|success|warn|danger|neutral|accent`. A table cell is a
+string, a number or `{ text, tone?, glyph?, mono?, bold? }` (tone renders a
+pill). Put local image paths in `images[].src` (relative to the spec): they are
+embedded as data URIs at render time, so the HTML stays self-contained. Use real
+tables for tabular content instead of bullets.
+
+For a tabbed report, `caption.placement: 'sidebar'` gives the app-style shell
+(brand + navigation + summary card) instead of the header band. A workflow tab
+with `steps` plus `autoplay: true` plays on its own.
+
 ## Group variants
 
 `aws-cloud`, `region`, `vpc`, `public-subnet`, `private-subnet`,

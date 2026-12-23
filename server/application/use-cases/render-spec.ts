@@ -12,6 +12,7 @@ import type { LayoutRef } from "#domain/schemas/layout.ts";
 import type { WrittenFile } from "#application/ports/index.ts";
 import type { AppDeps } from "./deps.ts";
 import { WrittenFiles, readJsonFile } from "./files.ts";
+import { embedDocImages } from "./doc-assets.ts";
 
 export interface RenderSpecOptions extends RenderOptions {
   /** Build a missing custom-component bundle on demand (default true). */
@@ -38,12 +39,21 @@ export function createSpecRendering(deps: AppDeps) {
 
   /** Validate a spec and render it, building a missing custom-component bundle on demand. */
   async function renderSpec(spec: unknown, { autoBuild = true, ...options }: RenderSpecOptions = {}): Promise<RenderResult> {
-    const prepared = domain.spec.prepareSpec(spec, options);
+    // Doc-tab images given as local paths are embedded (data URIs) so the HTML is
+    // one self-contained file; `spec` keeps the paths for <name>.spec.json.
+    const assets = embedDocImages(spec, ws, options.baseDir);
+    const prepared = domain.spec.prepareSpec(assets.spec, options);
     const custom = prepared.resolved?.custom ?? [];
     if (prepared.resolved && custom.length && autoBuild) {
       await deps.bundles.build({ outPath: domain.layouts.bundlePath(custom), registrationModule: registrationModule(custom), force: false });
     }
-    return domain.spec.finishSpec(prepared, prepared.resolved ? domain.layouts.basePageFor(prepared.resolved) : null);
+    const r = domain.spec.finishSpec(prepared, prepared.resolved ? domain.layouts.basePageFor(prepared.resolved) : null);
+    if (assets.embedded === 0 && !assets.warnings.length) return r;
+    const warnings = [...r.warnings, ...assets.warnings];
+    if (assets.embedded) warnings.push(`Embedded ${assets.embedded} doc image(s) (${(assets.bytes / 1048576).toFixed(1)} MB) into the HTML.`);
+    // The spec written next to the HTML keeps the authored paths, not the base64.
+    const authored = domain.spec.prepareSpec(spec, options).data;
+    return { ...r, warnings, spec: authored };
   }
 
   /** The best-effort sidecar: a failure never fails the diagram write. */

@@ -18,7 +18,7 @@
 // step and, with `controls`, shows the prev/next pill. The host (a deck's reveal
 // store, a page) drives it the same way the HTML player's buttons do.
 import { protoFree } from "#core/domain/own.ts";
-import { stepBy } from "#core/application/walkthrough.ts";
+import { stepBy, WALK_AUTOPLAY_MS } from "#core/application/walkthrough.ts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement, RefObject } from "react";
 import { layoutFlow, flowActiveSet, flowFrame } from "#core/domain/flowLayout.ts";
@@ -69,6 +69,10 @@ export interface FlowDoc {
   nodes?: FlowDocNode[];
   edges?: FlowDocEdge[];
   steps?: FlowDocStep[];
+  /** Start playing the walkthrough on its own (loops); the pill gains Play/Pause either way. */
+  autoplay?: boolean;
+  /** Milliseconds per beat while playing (default WALK_AUTOPLAY_MS). */
+  stepMs?: number;
 }
 
 // The player palette indexed by an author's tone name (unknown names → undefined).
@@ -184,6 +188,9 @@ ${playerThemeCss(".lfd", '.lfd[data-theme="dark"],:where(.dark) .lfd:not([data-t
 .lfd .edge.dim{opacity:.14}
 .lfd .edge.active path.line{stroke:var(--active,${AWS_ORANGE})!important;stroke-width:3.4;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--active,${AWS_ORANGE}) 55%,transparent))}
 .lfd .edge.active .elbl{font-weight:700}
+.lfd .edge.active path.line{stroke-dasharray:10 6;animation:lfd-march .8s linear infinite}
+@keyframes lfd-march{to{stroke-dashoffset:-16}}
+@media (prefers-reduced-motion:reduce){.lfd .edge.active path.line{animation:none}}
 `;
 
 function useSize(ref: RefObject<HTMLElement | null>): { w: number; h: number } {
@@ -278,12 +285,23 @@ export function FlowPlayer({
   const step = idx != null ? STEPS[idx] : null;
   const set = useMemo(() => flowActiveSet(doc, step), [doc, step]);
   const activeE = step ? new Set<string | undefined>(step.edges || []) : null;
-  const go = (d: number) => {
-    if (!HAS_STEPS) return;
-    const next = stepBy(idx ?? -1, d, 0, STEPS.length - 1);
+  const goTo = (next: number) => {
     if (!controlled) setOwn(next);
     onStepChange?.(next);
   };
+  const [playing, setPlaying] = useState<boolean>(!!flow?.autoplay && HAS_STEPS);
+  const go = (d: number) => {
+    if (!HAS_STEPS) return;
+    setPlaying(false);
+    goTo(stepBy(idx ?? -1, d, 0, STEPS.length - 1));
+  };
+  // Autoplay: one beat every stepMs, looping back to the first beat after the last.
+  useEffect(() => {
+    if (!playing || !HAS_STEPS) return undefined;
+    const ms = Math.max(800, flow?.stepMs || WALK_AUTOPLAY_MS);
+    const t = setTimeout(() => goTo(idx == null || idx >= STEPS.length - 1 ? 0 : idx + 1), ms);
+    return () => clearTimeout(t);
+  });
 
   // framing (same as the HTML player's frameStep), plus user pan/zoom on top
   const g = gutter != null ? gutter : (card && SW > 760 ? GUTTER : 24);
@@ -384,6 +402,9 @@ export function FlowPlayer({
           <button type="button" className="pbtn" title="Zoom in" onClick={() => zoomAt(1.15, SW / 2, SH / 2)}><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3M11 8v6m-3-3h6" /></svg></button>
           {HAS_STEPS && <>
             <span className="sep" />
+            <button type="button" className="pbtn" title={playing ? "Pause" : "Play"} aria-pressed={playing} onClick={() => setPlaying(p => !p)}>{playing
+              ? <svg viewBox="0 0 24 24" strokeLinecap="round"><path d="M9 5v14M15 5v14" /></svg>
+              : <svg viewBox="0 0 24 24" strokeLinejoin="round"><path d="M7 5l12 7-12 7z" /></svg>}</button>
             <button type="button" className="pbtn" title="Previous" disabled={idx == null || idx <= 0} onClick={() => go(-1)}><svg viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg></button>
             <button type="button" className="pbtn" title="Next" disabled={idx != null && idx >= STEPS.length - 1} onClick={() => go(1)}><svg viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg></button>
           </>}

@@ -45,7 +45,7 @@
       "$ref": "../typed-diagram.schema.json"
     },
     "sections": {
-      "description": "Content when kind='doc' — rendered as a document: a masthead plus one numbered card per section (title + optional badge + body + bullets + code).",
+      "description": "Content when kind='doc' — rendered as a document: a masthead plus one numbered card per section (title + optional badge + body + bullets + code, and the richer blocks: stats, callout, table, images, timeline, progress).",
       "type": "array",
       "items": {
         "type": "object",
@@ -58,6 +58,7 @@
             "$ref": "../common/lang-text.schema.json"
           },
           "body": {
+            "description": "Paragraphs (blank line = new paragraph; inline markdown).",
             "$ref": "../common/lang-text.schema.json"
           },
           "bullets": {
@@ -71,6 +72,311 @@
           },
           "codeLabel": {
             "$ref": "../common/lang-text.schema.json"
+          },
+          "stats": {
+            "description": "KPI cards in a row (value large, label and sub small).",
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "description": "What the number is (e.g. 'Atividades concluídas').",
+                  "$ref": "../common/lang-text.schema.json"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "$ref": "../common/lang-text.schema.json"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "The figure (e.g. '17/45', '37 %', '937k')."
+                },
+                "sub": {
+                  "description": "Small line under the value (e.g. 'até 23/12').",
+                  "$ref": "../common/lang-text.schema.json"
+                },
+                "tone": {
+                  "type": "string",
+                  "enum": [
+                    "info",
+                    "success",
+                    "warn",
+                    "danger",
+                    "neutral",
+                    "accent"
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ]
+            }
+          },
+          "callout": {
+            "description": "Highlighted note box (decision, risk, pending item).",
+            "type": "object",
+            "properties": {
+              "tone": {
+                "description": "info (default), success, warn, danger, neutral, accent.",
+                "type": "string",
+                "enum": [
+                  "info",
+                  "success",
+                  "warn",
+                  "danger",
+                  "neutral",
+                  "accent"
+                ]
+              },
+              "title": {
+                "$ref": "../common/lang-text.schema.json"
+              },
+              "text": {
+                "$ref": "../common/lang-text.schema.json"
+              }
+            },
+            "required": [
+              "text"
+            ]
+          },
+          "table": {
+            "description": "A data table (test results, inventory, schedule, register). Sections with a table span the full width.",
+            "type": "object",
+            "properties": {
+              "columns": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "../common/lang-text.schema.json"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "$ref": "../common/lang-text.schema.json"
+                        },
+                        "align": {
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "center",
+                            "right"
+                          ]
+                        },
+                        "width": {
+                          "description": "CSS width of the column, e.g. '120px' or '30%'.",
+                          "type": "string"
+                        },
+                        "nowrap": {
+                          "description": "Keep the column on one line (dates, ids).",
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "label"
+                      ]
+                    }
+                  ]
+                },
+                "description": "Header cells: a label, or { label, align?, width?, nowrap? }."
+              },
+              "rows": {
+                "maxItems": 2000,
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "../common/lang-text.schema.json"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "text": {
+                            "anyOf": [
+                              {
+                                "$ref": "../common/lang-text.schema.json"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ],
+                            "description": "Cell text (inline markdown: **bold**, `code`, _em_)."
+                          },
+                          "tone": {
+                            "description": "Colours the cell as a status pill (success = OK, warn = pending, danger = failed/blocked).",
+                            "type": "string",
+                            "enum": [
+                              "info",
+                              "success",
+                              "warn",
+                              "danger",
+                              "neutral",
+                              "accent"
+                            ]
+                          },
+                          "glyph": {
+                            "description": "Single-char marker before the text, e.g. '✓', '✕', '△'.",
+                            "type": "string",
+                            "maxLength": 3
+                          },
+                          "mono": {
+                            "description": "Monospace text (ids, versions, paths).",
+                            "type": "boolean"
+                          },
+                          "bold": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "text"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "description": "Body rows; each row is an array of cells aligned to `columns`."
+              },
+              "caption": {
+                "description": "Small caption under the table.",
+                "$ref": "../common/lang-text.schema.json"
+              },
+              "striped": {
+                "description": "Zebra rows (default true).",
+                "type": "boolean"
+              },
+              "compact": {
+                "description": "Denser rows for long registers.",
+                "type": "boolean"
+              },
+              "filter": {
+                "description": "Show a search box that filters the rows (default: on when there are more than 15 rows).",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "columns",
+              "rows"
+            ]
+          },
+          "images": {
+            "description": "Screenshots, figures or evidence; local files are embedded. Click opens the image full screen.",
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "src": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Image source. A local path (relative to the output/spec folder, or absolute) is read and EMBEDDED as a data URI so the HTML stays self-contained; a data:image/… URI is kept; an https URL is kept as a link (not embedded, needs network). png, jpg, gif, webp or svg."
+                },
+                "alt": {
+                  "$ref": "../common/lang-text.schema.json"
+                },
+                "caption": {
+                  "description": "Caption under the image.",
+                  "$ref": "../common/lang-text.schema.json"
+                },
+                "width": {
+                  "description": "CSS max width of the image, e.g. '640px' or '50%'. Default: the section width.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "src"
+              ]
+            }
+          },
+          "timeline": {
+            "description": "Vertical timeline of dated milestones.",
+            "maxItems": 60,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "description": "Date or period label (e.g. '21–22/01').",
+                  "$ref": "../common/lang-text.schema.json"
+                },
+                "title": {
+                  "$ref": "../common/lang-text.schema.json"
+                },
+                "text": {
+                  "$ref": "../common/lang-text.schema.json"
+                },
+                "tone": {
+                  "description": "success = done, accent = current, neutral = planned, danger = blocked.",
+                  "type": "string",
+                  "enum": [
+                    "info",
+                    "success",
+                    "warn",
+                    "danger",
+                    "neutral",
+                    "accent"
+                  ]
+                }
+              },
+              "required": [
+                "date",
+                "title"
+              ]
+            }
+          },
+          "progress": {
+            "description": "Labelled progress bars (e.g. activities done per workstream).",
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "$ref": "../common/lang-text.schema.json"
+                },
+                "value": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Current amount (e.g. 17)."
+                },
+                "max": {
+                  "description": "Total (default 100, i.e. value is a percentage).",
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "tone": {
+                  "type": "string",
+                  "enum": [
+                    "info",
+                    "success",
+                    "warn",
+                    "danger",
+                    "neutral",
+                    "accent"
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ]
+            }
+          },
+          "wide": {
+            "description": "Span the full width of the document (default: true when the section has a table, images or a timeline).",
+            "type": "boolean"
           }
         }
       }
