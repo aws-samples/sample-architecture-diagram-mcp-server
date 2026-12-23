@@ -174,6 +174,10 @@ pill). Put local image paths in `images[].src` (relative to the spec): they are
 embedded as data URIs at render time, so the HTML stays self-contained. Use real
 tables for tabular content instead of bullets.
 
+For a tabbed report, `caption.placement: 'sidebar'` gives the app-style shell
+(brand + navigation + summary card) instead of the header band. A workflow tab
+with `steps` plus `autoplay: true` plays on its own.
+
 ## Group variants
 
 `aws-cloud`, `region`, `vpc`, `public-subnet`, `private-subnet`,

@@ -786,7 +786,8 @@ var captionSchema = z4.union([
     eyebrow: langText2.optional().describe("Small uppercase label above the headline, in AWS orange (e.g. 'Arquitetura alvo', 'Reference architecture', 'RFP anexo II')."),
     title: langText2.optional().describe("Headline shown above the description (e.g. 'Portal do Cidadão — target architecture')."),
     text: langText2.optional().describe("One paragraph saying what this diagram shows and for whom."),
-    meta: z4.array(langText2).optional().describe("Small dot-separated facts under the text: version, date, environment, author, ticket.")
+    meta: z4.array(langText2).optional().describe("Small dot-separated facts under the text: version, date, environment, author, ticket."),
+    placement: z4.enum(["band", "sidebar"]).optional().describe("Tabbed documents only. 'band' (default): header band above the tab rail. 'sidebar': app-style shell — title and eyebrow become the sidebar brand, text and meta a summary card at the bottom of the sidebar, and each page repeats the eyebrow above its own title.")
   })
 ]);
 var htmlDiagramInputSchema = z4.object({

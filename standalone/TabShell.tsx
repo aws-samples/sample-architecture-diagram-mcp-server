@@ -27,6 +27,41 @@ type Any = any;
 
 const slugOf = (t: Any) => String(t.slug || t.id);
 
+// Caption in the sidebar (caption.placement 'sidebar'): the fields resolved for
+// the active language, and "Label: value" meta split into a labelled row.
+function sideCaption(c: Any, lang: string) {
+  if (!c || typeof c !== 'object' || c.placement !== 'sidebar') return null;
+  const meta = (Array.isArray(c.meta) ? c.meta : []).map((m: Any) => String(tr(m, lang) || '')).filter(Boolean).map((m: string) => {
+    const i = m.indexOf(':');
+    return i >= 2 && i <= 24 ? { label: m.slice(0, i).trim(), value: m.slice(i + 1).trim() } : { label: '', value: m };
+  });
+  return { eyebrow: tr(c.eyebrow, lang) || '', title: tr(c.title, lang) || '', text: tr(c.text, lang) || '', meta };
+}
+function SideCard({ cap, label }: Any) {
+  const [open, setOpen] = useState(true);
+  const [full, setFull] = useState(false);
+  if (!cap || (!cap.text && !cap.meta.length)) return null;
+  return (
+    <div className={`ld-side-card${open ? ' open' : ''}`}>
+      <button type="button" className="ld-side-card-hd" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+        <span>{label}</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6" /></svg>
+      </button>
+      {open && <>
+        {cap.text && <p className={`ld-side-card-txt${full ? ' full' : ''}`} title={cap.text} onClick={() => setFull(f => !f)}>{cap.text}</p>}
+        {cap.meta.length > 0 && (
+          <dl className="ld-side-card-meta">
+            {cap.meta.map((m: Any, i: number) => (
+              <div key={i}>{m.label && <dt>{m.label}</dt>}<dd>{m.value}</dd></div>
+            ))}
+          </dl>
+        )}
+      </>}
+    </div>
+  );
+}
+const Eyebrow = ({ text }: Any) => (text ? <span className="ld-doc-eyebrow">{text}</span> : null);
+
 // Built-in glyph per tab kind, used when the author passes no `icon`.
 const GLYPH: Record<string, string> = { architecture: '◫', sequence: '⇄', doc: '☰', typed: '▦' };
 
@@ -202,7 +237,7 @@ function Progress({ items, lang }: Any) {
 // A typed diagram (the core's typed-react views). A workflow is a player — full
 // bleed, with its own walkthrough controls; every other kind is a static SVG laid
 // out like a document page under the tab's title.
-function TypedPanel({ tab, lang }: Any) {
+function TypedPanel({ tab, lang, eyebrow }: Any) {
   const doc = tab.diagram;
   if (doc?.kind === 'workflow') {
     return <div className="ld-typed-flow"><FlowPlayer flow={doc} iconUrl={resolveIcon} controls /></div>;
@@ -212,6 +247,7 @@ function TypedPanel({ tab, lang }: Any) {
       <div className="ld-doc-inner">
         {(tab.title || tab.subtitle || doc?.title) && (
           <div className="ld-doc-head">
+            <Eyebrow text={eyebrow} />
             <h2>{tr(tab.title, lang) || doc?.title}</h2>
             {(tab.subtitle || doc?.subtitle) && <p>{cardKit.mdInline(tr(tab.subtitle, lang) || doc?.subtitle)}</p>}
           </div>
@@ -222,13 +258,14 @@ function TypedPanel({ tab, lang }: Any) {
   );
 }
 
-function DocPanel({ tab, lang }: Any) {
+function DocPanel({ tab, lang, eyebrow }: Any) {
   const sections: Any[] = tab.sections || [];
   return (
     <div className="ld-doc">
       <div className="ld-doc-inner">
         {(tab.title || tab.subtitle) && (
           <div className="ld-doc-head">
+            <Eyebrow text={eyebrow} />
             {tab.title && <h2>{tr(tab.title, lang)}</h2>}
             {tab.subtitle && <p>{cardKit.mdInline(tr(tab.subtitle, lang))}</p>}
           </div>
@@ -270,7 +307,7 @@ function DocPanel({ tab, lang }: Any) {
  * @param ArchSlot render-prop for the live architecture canvas (kind:'architecture')
  * @param title/subtitle  document identity, shown as the sidebar brand
  */
-export function TabShell({ tabs, lang, ArchSlot, ui, title, subtitle }: Any) {
+export function TabShell({ tabs, lang, ArchSlot, ui, title, subtitle, caption, dark, onTheme }: Any) {
   const list: Any[] = tabs || [];
   const fromHash = () => {
     const h = (typeof window !== 'undefined' ? window.location.hash : '').replace(/^#/, '');
@@ -304,11 +341,13 @@ export function TabShell({ tabs, lang, ArchSlot, ui, title, subtitle }: Any) {
   );
 
   const t = (k: string, fb: string) => (ui ? (ui(k, lang) || fb) : fb);
-  const brandTitle = tr(title, lang);
-  const brandSub = tr(subtitle, lang);
+  const cap = sideCaption(caption, lang);
+  const brandTitle = cap ? (cap.title || tr(title, lang)) : tr(title, lang);
+  const brandSub = cap ? (cap.eyebrow || tr(subtitle, lang)) : tr(subtitle, lang);
+  const pt = String(lang || '').startsWith('pt');
 
   return (
-    <div className={`ld-tabs-shell${collapsed ? ' sb-collapsed' : ''}`}>
+    <div className={`ld-tabs-shell${collapsed ? ' sb-collapsed' : ''}${cap ? ' side-app' : ''}`}>
       <nav className="ld-side" aria-label={t('views', 'Views')}>
         {brandTitle && (
           <div className="ld-side-brand">
@@ -317,9 +356,17 @@ export function TabShell({ tabs, lang, ArchSlot, ui, title, subtitle }: Any) {
               <span className="ld-side-title">{brandTitle}</span>
               {brandSub && <span className="ld-side-sub">{brandSub}</span>}
             </span>
+            {cap && onTheme && (
+              <span className="ld-side-theme" role="group" aria-label="Theme">
+                <button type="button" className={dark ? 'on' : ''} onClick={() => !dark && onTheme()} title={pt ? 'Escuro' : 'Dark'} aria-pressed={!!dark}>
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg></button>
+                <button type="button" className={dark ? '' : 'on'} onClick={() => dark && onTheme()} title={pt ? 'Claro' : 'Light'} aria-pressed={!dark}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg></button>
+              </span>
+            )}
           </div>
         )}
-        <span className="ld-side-sec">{t('views', 'Views')}</span>
+        <span className="ld-side-sec">{cap ? (pt ? 'Navegação' : 'Navigation') : t('views', 'Views')}</span>
         <div className="ld-side-list">
           {list.map(tab => (
             <button key={tab.id} className={`ld-tab${tab.id === active?.id ? ' active' : ''}`}
@@ -332,6 +379,7 @@ export function TabShell({ tabs, lang, ArchSlot, ui, title, subtitle }: Any) {
             </button>
           ))}
         </div>
+        <SideCard cap={cap} label={pt ? 'Resumo' : 'Summary'} />
       </nav>
       {/* Chevron parked on the sidebar's edge (it rides along when the rail
           collapses), so a dense canvas can reclaim the full width. */}
@@ -346,8 +394,8 @@ export function TabShell({ tabs, lang, ArchSlot, ui, title, subtitle }: Any) {
         {active?.kind === 'sequence' && (
           <SequenceDiagram key={active.id} seq={seqPayload} lang={lang} active ui={ui} />
         )}
-        {active?.kind === 'doc' && <DocPanel key={active.id} tab={active} lang={lang} />}
-        {active?.kind === 'typed' && <TypedPanel key={active.id} tab={active} lang={lang} />}
+        {active?.kind === 'doc' && <DocPanel key={active.id} tab={active} lang={lang} eyebrow={cap?.eyebrow} />}
+        {active?.kind === 'typed' && <TypedPanel key={active.id} tab={active} lang={lang} eyebrow={cap?.eyebrow} />}
       </div>
     </div>
   );

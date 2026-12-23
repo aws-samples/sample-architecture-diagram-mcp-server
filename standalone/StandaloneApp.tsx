@@ -193,6 +193,8 @@ export function StandaloneApp({ data }: Props) {
         langLabel={langLabel}
       />
   );
+  // caption.placement 'sidebar': the app-style shell carries the caption itself.
+  const capInSide = tabbed && !!data.caption && typeof data.caption === 'object' && (data.caption as any).placement === 'sidebar';
   if (isApp) {
     const appIcons = data.layout?.appIcons || {};
     const AppIcon = ({ service, size }: { service: string; size?: number }) => {
@@ -228,12 +230,14 @@ export function StandaloneApp({ data }: Props) {
         <>
           <style>{TAB_STYLE}</style>
           <div className={`ld-frame ld-shell ${dark ? 'dark' : 'light'}`}>
-            {data.caption && headerHasCaption(data.layout) && <DiagramCaption caption={data.caption} lang={lang} />}
+            {data.caption && headerHasCaption(data.layout) && !capInSide && <DiagramCaption caption={data.caption} lang={lang} />}
             {/* The sidebar carries the document identity; when a caption band is
                 present it already says it, so don't print the title twice. */}
             <TabShell tabs={tabs} lang={lang} ui={uiResolver} ArchSlot={() => diagram}
-              title={data.caption && headerHasCaption(data.layout) ? undefined : data.title}
-              subtitle={data.caption && headerHasCaption(data.layout) ? undefined : data.subtitle} />
+              caption={capInSide ? data.caption : undefined}
+              dark={dark} onTheme={() => setDark((d) => !d)}
+              title={data.caption && headerHasCaption(data.layout) && !capInSide ? undefined : data.title}
+              subtitle={data.caption && headerHasCaption(data.layout) && !capInSide ? undefined : data.subtitle} />
           </div>
         </>
       ) : diagram}

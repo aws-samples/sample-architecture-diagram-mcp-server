@@ -281,6 +281,7 @@ export const captionSchema = z.union([
     title: langText.optional().describe("Headline shown above the description (e.g. 'Portal do Cidadão — target architecture')."),
     text: langText.optional().describe("One paragraph saying what this diagram shows and for whom."),
     meta: z.array(langText).optional().describe("Small dot-separated facts under the text: version, date, environment, author, ticket."),
+    placement: z.enum(["band", "sidebar"]).optional().describe("Tabbed documents only. 'band' (default): header band above the tab rail. 'sidebar': app-style shell — title and eyebrow become the sidebar brand, text and meta a summary card at the bottom of the sidebar, and each page repeats the eyebrow above its own title."),
   }),
 ]);
 
